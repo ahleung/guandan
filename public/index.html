@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>掼蛋</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="app">
+    <!-- 首页 -->
+    <div id="page-home" class="page active">
+      <div class="home-container">
+        <div class="logo">
+          <div class="logo-icon">🃏</div>
+          <h1>掼蛋</h1>
+          <p class="subtitle">微信亲友联机版</p>
+        </div>
+
+        <div class="form-group">
+          <label>你的昵称</label>
+          <input type="text" id="playerName" placeholder="输入昵称" maxlength="8" autocomplete="off">
+        </div>
+
+        <div class="btn-group">
+          <button class="btn btn-primary" id="btnCreateRoom" onclick="createRoom()">
+            创建房间
+          </button>
+        </div>
+
+        <div class="divider">
+          <span>或加入房间</span>
+        </div>
+
+        <div class="form-group">
+          <label>房间号</label>
+          <input type="text" id="roomIdInput" placeholder="输入6位房间号" maxlength="6" autocomplete="off">
+        </div>
+
+        <div class="btn-group">
+          <button class="btn btn-secondary" id="btnJoinRoom" onclick="joinRoom()">
+            加入房间
+          </button>
+        </div>
+
+        <div class="game-rules">
+          <h3>📖 掼蛋规则</h3>
+          <ul>
+            <li>4人游戏，两两结对</li>
+            <li>两副牌共108张</li>
+            <li>红桃级牌可当百搭（逢人配）</li>
+            <li>从2打到A，先打过A方获胜</li>
+            <li>末名向第一名进贡最大牌</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+
+    <!-- 房间等待页 -->
+    <div id="page-lobby" class="page">
+      <div class="lobby-container">
+        <div class="lobby-header">
+          <h2>房间 <span id="displayRoomId"></span></h2>
+          <button class="btn-icon" onclick="leaveRoom()">✕</button>
+        </div>
+
+        <div class="player-list" id="playerList">
+          <!-- 动态填充 -->
+        </div>
+
+        <div class="lobby-actions">
+          <button class="btn btn-primary btn-large" id="btnReady" onclick="toggleReady()">
+            准备
+          </button>
+        </div>
+
+        <div class="lobby-info">
+          <p>邀请好友输入房间号加入</p>
+          <div class="share-btn" onclick="shareRoom()">
+            📤 分享房间号
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 游戏页 -->
+    <div id="page-game" class="page">
+      <div class="game-container">
+        <!-- 顶部信息栏 -->
+        <div class="game-header">
+          <div class="game-info">
+            <span class="level-badge">打 <span id="currentLevel">2</span></span>
+            <span class="round-info" id="roundInfo">第1局</span>
+          </div>
+          <div class="game-actions">
+            <button class="btn-icon-small" onclick="showChat()">💬</button>
+            <button class="btn-icon-small" onclick="showRules()">📖</button>
+          </div>
+        </div>
+
+        <!-- 对手区域 -->
+        <div class="opponents-area">
+          <div class="opponent opponent-top" id="opponent2">
+            <div class="player-avatar">
+              <span class="avatar-icon">👤</span>
+              <span class="finish-badge" id="finish2"></span>
+            </div>
+            <div class="player-name" id="name2">玩家2</div>
+            <div class="card-count" id="count2">27张</div>
+            <div class="team-badge" id="team2"></div>
+          </div>
+          <div class="opponent opponent-left" id="opponent1">
+            <div class="player-avatar">
+              <span class="avatar-icon">👤</span>
+              <span class="finish-badge" id="finish1"></span>
+            </div>
+            <div class="player-name" id="name1">玩家1</div>
+            <div class="card-count" id="count1">27张</div>
+            <div class="team-badge" id="team1"></div>
+          </div>
+          <div class="opponent opponent-right" id="opponent3">
+            <div class="player-avatar">
+              <span class="avatar-icon">👤</span>
+              <span class="finish-badge" id="finish3"></span>
+            </div>
+            <div class="player-name" id="name3">玩家3</div>
+            <div class="card-count" id="count3">27张</div>
+            <div class="team-badge" id="team3"></div>
+          </div>
+        </div>
+
+        <!-- 中央出牌区 -->
+        <div class="play-area">
+          <div class="played-cards" id="playedCards">
+            <div class="empty-play">等待出牌</div>
+          </div>
+          <div class="turn-indicator" id="turnIndicator"></div>
+        </div>
+
+        <!-- 自己的手牌区 -->
+        <div class="my-hand-area">
+          <div class="my-info">
+            <div class="player-name" id="myName">我</div>
+            <div class="card-count" id="myCount">27张</div>
+            <div class="team-badge" id="myTeam"></div>
+          </div>
+          <div class="hand-cards" id="handCards">
+            <!-- 动态填充手牌 -->
+          </div>
+          <div class="hand-controls">
+            <button class="btn btn-small" onclick="sortHandAction()">理牌</button>
+            <button class="btn btn-small" onclick="selectHint()">提示</button>
+            <button class="btn btn-small btn-outline" onclick="clearSelection()">清除</button>
+            <button class="btn btn-pass" id="btnPass" onclick="passAction()" style="display:none">过牌</button>
+            <button class="btn btn-play" id="btnPlay" onclick="playSelected()">出牌</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 进贡页 -->
+    <div id="page-tribute" class="page">
+      <div class="tribute-container">
+        <h2>进贡环节</h2>
+        <p class="tribute-desc" id="tributeDesc">请选出你要进贡的最大牌</p>
+        <div class="tribute-hand" id="tributeHand"></div>
+        <button class="btn btn-primary btn-large" onclick="submitTribute()">确认进贡</button>
+      </div>
+    </div>
+
+    <!-- 游戏结束页 -->
+    <div id="page-result" class="page">
+      <div class="result-container">
+        <h2 id="resultTitle">游戏结束</h2>
+        <div class="result-info" id="resultInfo"></div>
+        <div class="finish-order" id="finishOrder"></div>
+        <div class="result-actions">
+          <button class="btn btn-primary" onclick="playAgain()">再来一局</button>
+          <button class="btn btn-secondary" onclick="leaveRoom()">退出房间</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 聊天面板 -->
+    <div id="chatPanel" class="panel hidden">
+      <div class="panel-header">
+        <span>聊天</span>
+        <button onclick="hideChat()">✕</button>
+      </div>
+      <div class="chat-messages" id="chatMessages"></div>
+      <div class="chat-input">
+        <input type="text" id="chatInput" placeholder="输入消息..." maxlength="50">
+        <button onclick="sendChat()">发送</button>
+      </div>
+    </div>
+
+    <!-- 规则面板 -->
+    <div id="rulesPanel" class="panel hidden">
+      <div class="panel-header">
+        <span>牌型说明</span>
+        <button onclick="hideRules()">✕</button>
+      </div>
+      <div class="rules-content">
+        <div class="rule-item">
+          <span class="rule-name">单张</span>
+          <span class="rule-desc">任意一张牌</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">对子</span>
+          <span class="rule-desc">两张相同的牌</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">三张</span>
+          <span class="rule-desc">三张相同的牌</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">三带二</span>
+          <span class="rule-desc">三张+一对</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">顺子</span>
+          <span class="rule-desc">5张连续的单牌(不含级牌/王)</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">连对</span>
+          <span class="rule-desc">3对连续的对子</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">钢板</span>
+          <span class="rule-desc">2组连续的三张</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">炸弹</span>
+          <span class="rule-desc">4张及以上相同的牌</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">同花顺</span>
+          <span class="rule-desc">同花色的5张连续牌(最大炸弹)</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">火箭</span>
+          <span class="rule-desc">4张王(最大牌)</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-name">逢人配</span>
+          <span class="rule-desc">红桃级牌可当任意牌</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toast提示 -->
+    <div id="toast" class="toast hidden"></div>
+  </div>
+
+  <script src="js/game.js"></script>
+</body>
+</html>
