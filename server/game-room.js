@@ -1,4 +1,5 @@
 const { createDeck, dealCards, sortHand, identifyHand, compareHands, HAND_TYPES, HAND_TYPE_NAMES, SUIT_NAMES } = require('./cards');
+const { BotPlayer } = require('./bot-player');
 
 /**
  * 掼蛋游戏房间
@@ -7,8 +8,10 @@ const { createDeck, dealCards, sortHand, identifyHand, compareHands, HAND_TYPES,
 class GameRoom {
   constructor(roomId) {
     this.roomId = roomId;
-    this.players = new Map();     // clientId -> { id, name, ws, ready, hand, team, position }
+    this.players = new Map();     // clientId -> { id, name, ws, ready, hand, team, position, isBot }
+    this.bots = new Map();        // clientId -> BotPlayer instance
     this.gameState = 'waiting';   // waiting | dealing | playing | tribute | levelUp | finished
+    this.botTimer = null;         // bot auto-play timer
     this.currentLevel = 2;        // 当前级数 (2-14, 14=A)
     this.currentTurn = 0;         // 当前出牌玩家索引 (0-3)
     this.firstPlayer = 0;         // 首出牌玩家
@@ -39,10 +42,86 @@ class GameRoom {
       hand: [],
       team,
       position: pos,
+      isBot: false,
       isBanker: false,    // 是否庄家
       level: this.currentLevel,
       finishPosition: -1  // 出完牌位置 (1-4, -1表示未出完)
     });
+  }
+
+  /**
+   * 添加AI机器人
+   */
+  addBot(position) {
+    const botId = `bot_${position}`;
+    const botName = ['东家', '南家', '西家', '北家'][position];
+    const team = position < 2 ? 0 : 1;
+
+    const bot = new BotPlayer(botName, position);
+    this.bots.set(botId, bot);
+
+    this.players.set(botId, {
+      id: botId,
+      name: botName,
+      ws: null,          // 机器人没有 WebSocket
+      ready: true,       // 机器人总是准备好的
+      hand: [],
+      team,
+      position,
+      isBot: true,
+      isBanker: false,
+      level: this.currentLevel,
+      finishPosition: -1
+    });
+
+    return botId;
+  }
+
+  /**
+   * 用真人替换机器人
+   */
+  replaceBotWithPlayer(clientId, name, ws) {
+    // 找一个机器人位置替换
+    for (const [id, player] of this.players) {
+      if (player.isBot) {
+        const pos = player.position;
+        const team = player.team;
+        this.players.delete(id);
+        this.bots.delete(id);
+
+        this.players.set(clientId, {
+          id: clientId,
+          name,
+          ws,
+          ready: false,
+          hand: [],
+          team,
+          position: pos,
+          isBot: false,
+          isBanker: player.isBanker,
+          level: this.currentLevel,
+          finishPosition: -1
+        });
+        return;
+      }
+    }
+    // 没有机器人位置，正常添加
+    this.addPlayer(clientId, name, ws);
+  }
+
+  /**
+   * 自动补满4个玩家
+   */
+  fillWithBots() {
+    const occupiedPositions = new Set();
+    for (const [, p] of this.players) {
+      occupiedPositions.add(p.position);
+    }
+    for (let i = 0; i < 4; i++) {
+      if (!occupiedPositions.has(i)) {
+        this.addBot(i);
+      }
+    }
   }
 
   removePlayer(clientId) {
@@ -115,6 +194,9 @@ class GameRoom {
   // ========== 游戏流程 ==========
 
   startGame() {
+    // 自动补满4个玩家
+    this.fillWithBots();
+
     this.gameState = 'dealing';
     this.gameStartTime = Date.now();
     this.round = 1;
@@ -174,6 +256,8 @@ class GameRoom {
         currentLevel: this.currentLevel
       });
       this.notifyCurrentPlayer();
+      // 如果当前是机器人，自动出牌
+      this.checkBotTurn();
     }, 3000);
   }
 
@@ -289,6 +373,9 @@ class GameRoom {
       // 下家出牌
       this.nextTurn();
     }
+
+    // 检查下一个是否是机器人
+    this.checkBotTurn();
   }
 
   passTurn(clientId) {
@@ -316,14 +403,12 @@ class GameRoom {
     if (this.passCount >= this.getAliveCount() - 1) {
       this.lastPlayer = -1;
       this.lastHand = null;
-      this.currentTurn = this.lastPlayer === -1 ? this.firstPlayer : this.lastPlayer;
-      // 实际上是最后出牌的人继续
       this.currentTurn = this.findLastOutPlayer();
     } else {
       this.nextTurn();
     }
 
-    return {
+    const result = {
       success: true,
       data: {
         type: 'player_pass',
@@ -333,6 +418,11 @@ class GameRoom {
         passCount: this.passCount
       }
     };
+
+    // 检查下一个是否是机器人
+    this.checkBotTurn();
+
+    return result;
   }
 
   findLastOutPlayer() {
@@ -406,6 +496,9 @@ class GameRoom {
 
     // 继续下一人
     this.nextTurn();
+
+    // 检查下一个是否是机器人
+    this.checkBotTurn();
   }
 
   handleGameEnd() {
@@ -586,6 +679,7 @@ class GameRoom {
         currentLevel: this.currentLevel
       });
       this.notifyCurrentPlayer();
+      this.checkBotTurn();
     }, 3000);
   }
 
@@ -664,6 +758,11 @@ class GameRoom {
     this.tributePending = [];
     this.tributeSubmitted = new Map();
     this.surrenderVotes = new Map();
+    this.bots = new Map();
+    if (this.botTimer) {
+      clearTimeout(this.botTimer);
+      this.botTimer = null;
+    }
 
     for (const [, player] of this.players) {
       player.hand = [];
@@ -710,8 +809,132 @@ class GameRoom {
           count: this.lastHand.count,
           isBomb: this.lastHand.isBomb
         } : null,
-        canPass: this.lastPlayer !== -1 && this.passCount < this.getAliveCount() - 1
+        canPass: this.lastPlayer !== -1 && this.passCount < this.getAliveCount() - 1,
+        isBot: player.isBot
       });
+    }
+  }
+
+  /**
+   * 检查当前出牌者是否是机器人，如果是则自动出牌
+   */
+  checkBotTurn() {
+    if (this.botTimer) {
+      clearTimeout(this.botTimer);
+      this.botTimer = null;
+    }
+
+    const currentPlayer = Array.from(this.players.values()).find(p => p.position === this.currentTurn);
+    if (!currentPlayer || !currentPlayer.isBot || currentPlayer.hand.length === 0) return;
+
+    const bot = this.bots.get(currentPlayer.id);
+    if (!bot) return;
+
+    // 机器人延迟出牌 (1-2秒随机)
+    const delay = 1000 + Math.random() * 1000;
+    this.botTimer = setTimeout(() => {
+      this.botPlay(currentPlayer.id);
+    }, delay);
+  }
+
+  /**
+   * 机器人出牌
+   */
+  botPlay(botId) {
+    const player = this.players.get(botId);
+    if (!player || player.hand.length === 0) return;
+
+    const bot = this.bots.get(botId);
+    if (!bot) return;
+
+    // 判断是否首出
+    const isFirstTurn = this.lastPlayer === -1 || this.passCount >= this.getAliveCount() - 1;
+
+    // 让机器人决策
+    const decision = bot.decide(
+      player.hand,
+      this.lastHand,
+      this.currentLevel,
+      this.cardMap,
+      isFirstTurn
+    );
+
+    if (decision.isPass) {
+      // 过牌
+      this.passCount++;
+      if (this.passCount >= this.getAliveCount() - 1) {
+        this.lastPlayer = -1;
+        this.lastHand = null;
+        this.currentTurn = this.findLastOutPlayer();
+      } else {
+        this.nextTurn();
+      }
+
+      this.broadcast({
+        type: 'player_pass',
+        playerId: botId,
+        playerName: player.name,
+        currentPlayer: this.currentTurn,
+        passCount: this.passCount
+      });
+
+      // 继续检查下一个
+      this.checkBotTurn();
+    } else {
+      // 出牌
+      const cardIds = decision.cardIds;
+      const handInfo = identifyHand(cardIds, this.cardMap, this.currentLevel);
+
+      if (handInfo.type === HAND_TYPES.INVALID) {
+        // 牌型无效，过牌
+        this.passCount++;
+        if (this.passCount >= this.getAliveCount() - 1) {
+          this.lastPlayer = -1;
+          this.lastHand = null;
+          this.currentTurn = this.findLastOutPlayer();
+        } else {
+          this.nextTurn();
+        }
+
+        this.broadcast({
+          type: 'player_pass',
+          playerId: botId,
+          playerName: player.name,
+          currentPlayer: this.currentTurn,
+          passCount: this.passCount
+        });
+
+        this.checkBotTurn();
+        return;
+      }
+
+      // 非首出时检查是否能压
+      if (!isFirstTurn && !this.canBeat(handInfo, this.lastHand)) {
+        // 压不了，过牌
+        this.passCount++;
+        if (this.passCount >= this.getAliveCount() - 1) {
+          this.lastPlayer = -1;
+          this.lastHand = null;
+          this.currentTurn = this.findLastOutPlayer();
+        } else {
+          this.nextTurn();
+        }
+
+        this.broadcast({
+          type: 'player_pass',
+          playerId: botId,
+          playerName: player.name,
+          currentPlayer: this.currentTurn,
+          passCount: this.passCount
+        });
+
+        this.checkBotTurn();
+        return;
+      }
+
+      this.executePlay(player, cardIds, handInfo);
+
+      this.broadcast(this.buildPlayEvent(player, cardIds, handInfo, false));
     }
   }
 
@@ -722,6 +945,17 @@ class GameRoom {
         player.ws.send(data);
       }
     }
+  }
+
+  /**
+   * 获取人类玩家数量
+   */
+  getHumanCount() {
+    let count = 0;
+    for (const [, p] of this.players) {
+      if (!p.isBot) count++;
+    }
+    return count;
   }
 
   sendTo(clientId, msg) {

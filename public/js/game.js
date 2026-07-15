@@ -2,6 +2,190 @@
  * 掼蛋前端 - 游戏客户端
  */
 
+// ========== 音效系统 ==========
+const SoundFX = {
+  ctx: null,
+
+  init() {
+    if (!this.ctx) {
+      this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume();
+    }
+  },
+
+  // 选牌音效 - 短促的"嗒"声
+  select() {
+    this.init();
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(800, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(400, ctx.currentTime + 0.05);
+    gain.gain.setValueAtTime(0.15, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.06);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.06);
+  },
+
+  // 出牌音效 - "啪"的拍桌声
+  play() {
+    this.init();
+    const ctx = this.ctx;
+    // 噪声模拟拍桌
+    const bufferSize = ctx.sampleRate * 0.1;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 3);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const noiseGain = ctx.createGain();
+    noiseGain.gain.setValueAtTime(0.3, ctx.currentTime);
+    noiseGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 1000;
+    filter.Q.value = 1;
+    noise.connect(filter);
+    filter.connect(noiseGain);
+    noiseGain.connect(ctx.destination);
+    noise.start(ctx.currentTime);
+
+    // 低频"咚"
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(150, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(50, ctx.currentTime + 0.15);
+    oscGain.gain.setValueAtTime(0.2, ctx.currentTime);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.15);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.15);
+  },
+
+  // 炸弹音效 - 爆炸声
+  bomb() {
+    this.init();
+    const ctx = this.ctx;
+    const t = ctx.currentTime;
+
+    // 爆炸噪声
+    const bufferSize = ctx.sampleRate * 0.3;
+    const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 2);
+    }
+    const noise = ctx.createBufferSource();
+    noise.buffer = buffer;
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.5, t);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + 0.3);
+    noise.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(t);
+
+    // 低频轰鸣
+    const osc = ctx.createOscillator();
+    const oscGain = ctx.createGain();
+    osc.connect(oscGain);
+    oscGain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(80, t);
+    osc.frequency.exponentialRampToValueAtTime(30, t + 0.4);
+    oscGain.gain.setValueAtTime(0.4, t);
+    oscGain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+    osc.start(t);
+    osc.stop(t + 0.4);
+  },
+
+  // 过牌音效 - 短促的"嗖"
+  pass() {
+    this.init();
+    const ctx = this.ctx;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(200, ctx.currentTime + 0.1);
+    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.1);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.1);
+  },
+
+  // 胜利音效
+  win() {
+    this.init();
+    const ctx = this.ctx;
+    const notes = [523, 659, 784, 1047]; // C5, E5, G5, C6
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.15;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.2, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  },
+
+  // 失败音效
+  lose() {
+    this.init();
+    const ctx = this.ctx;
+    const notes = [400, 350, 300, 250];
+    notes.forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.2;
+      gain.gain.setValueAtTime(0, t);
+      gain.gain.linearRampToValueAtTime(0.15, t + 0.05);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.4);
+      osc.start(t);
+      osc.stop(t + 0.4);
+    });
+  },
+
+  // 提示音效
+  notify() {
+    this.init();
+    const ctx = this.ctx;
+    [880, 1100].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.type = 'sine';
+      osc.frequency.value = freq;
+      const t = ctx.currentTime + i * 0.12;
+      gain.gain.setValueAtTime(0.12, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.15);
+      osc.start(t);
+      osc.stop(t + 0.15);
+    });
+  }
+};
+
 // ========== 状态 ==========
 let ws = null;
 let myClientId = null;
@@ -61,15 +245,27 @@ function handleMessage(msg) {
       showPage('lobby');
       updatePlayerList(msg.players);
       document.getElementById('displayRoomId').textContent = msg.roomId;
+      if (msg.needMore > 0) {
+        showToast(`还差 ${msg.needMore} 人开始，或点击准备自动补机器人`);
+      }
       break;
 
     case 'player_joined':
       updatePlayerList(msg.players);
-      showToast(`${msg.players[msg.players.length - 1]?.name || '新玩家'} 加入了房间`);
+      const newPlayer = msg.players[msg.players.length - 1];
+      showToast(`${newPlayer?.name || '新玩家'} 加入了房间`);
+      if (msg.needMore > 0) {
+        showToast(`还差 ${msg.needMore} 人开始，或点击准备自动补机器人`);
+      }
       break;
 
     case 'player_ready':
       updatePlayerList(msg.players);
+      const humanReady = msg.players.filter(p => !p.isBot && p.ready).length;
+      const humanTotal = msg.players.filter(p => !p.isBot).length;
+      if (humanReady >= humanTotal && humanTotal > 0) {
+        showToast('全部准备，游戏开始！');
+      }
       break;
 
     case 'game_start':
@@ -77,6 +273,7 @@ function handleMessage(msg) {
       document.getElementById('currentLevel').textContent = msg.currentLevel;
       document.getElementById('roundInfo').textContent = `第${msg.round}局`;
       showPage('game');
+      if (msg.players) updateOpponentNames(msg.players);
       break;
 
     case 'deal':
@@ -89,6 +286,7 @@ function handleMessage(msg) {
       updateMyHand();
       updateOpponents(msg);
       updateTeamBadge();
+      SoundFX.notify();
       break;
 
     case 'turn_start':
@@ -102,6 +300,7 @@ function handleMessage(msg) {
       isFirstTurn = !msg.lastHand;
       document.getElementById('btnPass').style.display = canPass ? 'inline-block' : 'none';
       updateTurnIndicator(msg.currentPlayer);
+      SoundFX.notify();
       showToast('轮到你出牌');
       break;
 
@@ -110,22 +309,29 @@ function handleMessage(msg) {
       updateOpponentHandCount(msg);
       updateTurnIndicator(msg.currentPlayer);
       if (msg.playerId !== myClientId) {
-        // 别人出牌，更新我的可操作状态
         canPass = true;
         isFirstTurn = false;
         document.getElementById('btnPass').style.display = 'inline-block';
+        // 别人出牌音效
+        if (msg.handInfo && msg.handInfo.isBomb) {
+          SoundFX.bomb();
+        } else {
+          SoundFX.play();
+        }
       } else {
-        // 自己出牌后
+        // 自己出牌
         selectedCards.clear();
         updateMyHand();
         canPass = false;
         document.getElementById('btnPass').style.display = 'none';
+        // 出牌音效已在 playSelected 中触发
       }
       break;
 
     case 'player_pass':
       updatePassIndicator(msg);
       updateTurnIndicator(msg.currentPlayer);
+      SoundFX.pass();
       break;
 
     case 'game_end':
@@ -174,6 +380,7 @@ function showPage(pageId) {
 
 // ========== 创建/加入房间 ==========
 function createRoom() {
+  SoundFX.init(); // 首次交互时初始化音频
   myName = document.getElementById('playerName').value.trim() || `玩家${Math.floor(Math.random() * 9999)}`;
   send({
     type: 'create_room',
@@ -182,6 +389,7 @@ function createRoom() {
 }
 
 function joinRoom() {
+  SoundFX.init();
   const roomId = document.getElementById('roomIdInput').value.trim().toUpperCase();
   if (!roomId) {
     showToast('请输入房间号');
@@ -204,6 +412,7 @@ function leaveRoom() {
 }
 
 function toggleReady() {
+  SoundFX.init();
   send({ type: 'ready' });
 }
 
@@ -226,10 +435,11 @@ function updatePlayerList(players) {
   players.forEach(p => {
     const card = document.createElement('div');
     card.className = 'player-card';
+    const botTag = p.isBot ? ' <span style="color:#888;font-size:11px">🤖</span>' : '';
     card.innerHTML = `
       <div class="avatar">${p.name.charAt(0)}</div>
       <div class="info">
-        <div class="name">${p.name}</div>
+        <div class="name">${p.name}${botTag}</div>
         <div class="team">${p.team === 0 ? '东&西队' : '南&北队'}</div>
       </div>
       <div class="status ${p.ready ? 'ready' : 'waiting'}">${p.ready ? '已准备' : '等待中'}</div>
@@ -274,15 +484,18 @@ function toggleCardSelection(cardId) {
   } else {
     selectedCards.add(cardId);
   }
+  SoundFX.select();
   updateMyHand();
 }
 
 function clearSelection() {
   selectedCards.clear();
+  SoundFX.select();
   updateMyHand();
 }
 
 function sortHandAction() {
+  SoundFX.select();
   myHand.sort((a, b) => {
     if (b.value !== a.value) return b.value - a.value;
     const suitOrder = { heart: 0, diamond: 1, spade: 2, club: 3, joker: 4 };
@@ -292,7 +505,7 @@ function sortHandAction() {
 }
 
 function selectHint() {
-  // 简化提示: 选中最小的可出牌型
+  SoundFX.select();
   showToast('提示功能开发中');
 }
 
@@ -304,6 +517,15 @@ function playSelected() {
   }
 
   const cardIds = Array.from(selectedCards);
+
+  // 出牌音效
+  const isBomb = cardIds.length >= 4;
+  if (isBomb) {
+    SoundFX.bomb();
+  } else {
+    SoundFX.play();
+  }
+
   send({
     type: 'play_cards',
     cardIds
@@ -311,13 +533,12 @@ function playSelected() {
 }
 
 function passAction() {
+  SoundFX.pass();
   send({ type: 'pass' });
 }
 
 // ========== 对手区域 ==========
 function updateOpponents(msg) {
-  // 简化: 根据 position 更新对手信息
-  // position 0 = 自己, 1 = 左边, 2 = 对面, 3 = 右边
   const names = ['', '玩家1', '玩家2', '玩家3'];
   for (let i = 1; i <= 3; i++) {
     document.getElementById(`name${i}`).textContent = names[i] || `玩家${i}`;
@@ -337,15 +558,12 @@ function updateOpponentHandCount(msg) {
 }
 
 function updateTurnIndicator(currentPlayer) {
-  // 清除所有高亮
   document.querySelectorAll('.opponent').forEach(el => el.classList.remove('active-turn'));
 
-  // 判断当前出牌的是谁
   if (currentPlayer === myPosition) {
     document.getElementById('turnIndicator').textContent = '🎯 轮到你出牌';
   } else {
     document.getElementById('turnIndicator').textContent = '';
-    // 高亮对手
     const oppEl = document.getElementById(`opponent${currentPlayer}`);
     if (oppEl) oppEl.classList.add('active-turn');
   }
@@ -367,9 +585,8 @@ function updatePlayedCards(msg) {
       const el = document.createElement('div');
       const isRed = card.suit === 'heart' || card.suit === 'diamond';
       el.className = `card ${isRed ? 'red' : 'black'}`;
-      el.style.width = '40px';
-      el.style.height = '58px';
-      el.style.fontSize = '12px';
+      el.style.width = '36px';
+      el.style.height = '52px';
       el.innerHTML = `
         <div class="card-rank">${card.rank}</div>
         <div class="card-suit">${card.suitSymbol}</div>
@@ -377,7 +594,6 @@ function updatePlayedCards(msg) {
       container.appendChild(el);
     });
 
-    // 显示牌型信息
     if (msg.handInfo) {
       const info = document.createElement('div');
       info.style.cssText = 'width:100%;text-align:center;font-size:11px;color:rgba(255,255,255,0.5);margin-top:4px;';
@@ -401,16 +617,17 @@ function showGameResult(msg) {
   const info = document.getElementById('resultInfo');
   const order = document.getElementById('finishOrder');
 
-  // 判断自己队伍输赢
   const myFinish = msg.finishOrder.find(f => f.team === myTeam);
   const oppFinish = msg.finishOrder.find(f => f.team !== myTeam);
 
   if (myFinish && (!oppFinish || myFinish.order < oppFinish.order)) {
     title.textContent = '🎉 胜利！';
     title.style.color = '#27ae60';
+    SoundFX.win();
   } else {
     title.textContent = '😅 再接再厉';
     title.style.color = '#e74c3c';
+    SoundFX.lose();
   }
 
   info.innerHTML = `
@@ -432,6 +649,7 @@ function showGameResult(msg) {
 }
 
 function playAgain() {
+  SoundFX.init();
   send({ type: 'ready' });
   showPage('lobby');
 }
@@ -454,6 +672,7 @@ function showTributePage(msg) {
     `;
 
     el.addEventListener('click', () => {
+      SoundFX.select();
       if (tributeCards.includes(card.id)) {
         tributeCards = tributeCards.filter(id => id !== card.id);
         el.classList.remove('selected');
@@ -470,6 +689,7 @@ function showTributePage(msg) {
 }
 
 function submitTribute() {
+  SoundFX.play();
   send({ type: 'tribute', cardIds: tributeCards });
   tributeCards = [];
 }
@@ -523,25 +743,35 @@ function escapeHtml(text) {
   return div.innerHTML;
 }
 
+function updateOpponentNames(players) {
+  const sorted = players.filter(p => p.position !== myPosition).sort((a, b) => a.position - b.position);
+  for (let i = 1; i <= 3; i++) {
+    const p = sorted.find(s => s.position === i);
+    if (p) {
+      document.getElementById(`name${i}`).textContent = p.name + (p.isBot ? ' 🤖' : '');
+    }
+  }
+}
+
 // ========== 初始化 ==========
 document.addEventListener('DOMContentLoaded', () => {
-  // 连接 WebSocket
   connectWebSocket();
 
-  // 检查 URL 参数是否有房间号
   const params = new URLSearchParams(location.search);
   const room = params.get('room');
   if (room) {
     document.getElementById('roomIdInput').value = room;
   }
 
-  // 回车键加入房间
   document.getElementById('roomIdInput').addEventListener('keypress', (e) => {
     if (e.key === 'Enter') joinRoom();
   });
 
-  // 聊天回车发送
   document.getElementById('chatInput').addEventListener('keypress', (e) => {
     if (e.key === 'Enter') sendChat();
   });
+
+  // 首次触摸时初始化音频上下文
+  document.addEventListener('touchstart', () => SoundFX.init(), { once: true });
+  document.addEventListener('click', () => SoundFX.init(), { once: true });
 });

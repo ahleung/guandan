@@ -400,14 +400,14 @@ html, body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  min-height: 120px;
+  min-height: 100px;
 }
 .played-cards {
   display: flex;
   gap: 4px;
   flex-wrap: wrap;
   justify-content: center;
-  max-width: 300px;
+  max-width: 320px;
   min-height: 50px;
   padding: 8px;
 }
@@ -431,7 +431,7 @@ html, body {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 6px;
+  margin-bottom: 4px;
   padding: 0 8px;
 }
 .my-info .player-name {
@@ -446,47 +446,48 @@ html, body {
 .hand-cards {
   display: flex;
   justify-content: center;
-  flex-wrap: nowrap;
-  overflow-x: auto;
-  padding: 8px 0;
-  min-height: 90px;
-  -webkit-overflow-scrolling: touch;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 4px 0;
+  min-height: 60px;
+  max-height: 150px;
+  overflow: visible;
+  align-content: flex-end;
 }
 
 /* 扑克牌样式 */
 .card {
-  width: 52px;
-  height: 76px;
+  width: 38px;
+  height: 54px;
   background: var(--bg-card);
-  border-radius: 6px;
-  border: 2px solid #ddd;
+  border-radius: 4px;
+  border: 1.5px solid #ccc;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: all 0.12s ease;
   position: relative;
   flex-shrink: 0;
-  margin: 0 -4px;
   user-select: none;
-  box-shadow: 0 2px 4px var(--shadow);
+  box-shadow: 0 1px 3px var(--shadow);
 }
 .card:active {
-  transform: translateY(-4px);
+  transform: translateY(-6px);
 }
 .card.selected {
-  transform: translateY(-12px);
+  transform: translateY(-14px);
   border-color: var(--accent);
-  box-shadow: 0 4px 8px rgba(232, 197, 71, 0.4);
+  box-shadow: 0 4px 10px rgba(232, 197, 71, 0.5);
 }
 .card .card-rank {
-  font-size: 16px;
+  font-size: 12px;
   font-weight: 700;
   line-height: 1;
 }
 .card .card-suit {
-  font-size: 20px;
+  font-size: 14px;
   line-height: 1;
 }
 .card.red .card-rank,
@@ -499,16 +500,26 @@ html, body {
 }
 .card .wild-badge {
   position: absolute;
-  top: 2px;
-  right: 2px;
-  width: 12px;
-  height: 12px;
+  top: 1px;
+  right: 1px;
+  width: 10px;
+  height: 10px;
   border-radius: 50%;
   background: var(--accent);
-  font-size: 8px;
+  font-size: 7px;
   display: flex;
   align-items: center;
   justify-content: center;
+}
+
+/* 出牌动画 */
+.card.played {
+  animation: cardPlay 0.4s ease-out forwards;
+}
+@keyframes cardPlay {
+  0% { transform: translateY(-14px) scale(1); opacity: 1; }
+  50% { transform: translateY(-60px) scale(1.1); opacity: 0.8; }
+  100% { transform: translateY(-100px) scale(0.8); opacity: 0; }
 }
 
 /* 出牌控制 */
@@ -516,7 +527,7 @@ html, body {
   display: flex;
   gap: 8px;
   justify-content: center;
-  padding-top: 4px;
+  padding-top: 6px;
 }
 .btn-small {
   padding: 6px 14px;
@@ -719,30 +730,34 @@ html, body {
 /* ========== 响应式 ========== */
 @media (max-width: 360px) {
   .card {
-    width: 44px;
-    height: 64px;
+    width: 32px;
+    height: 46px;
   }
   .card .card-rank {
-    font-size: 14px;
+    font-size: 10px;
   }
   .card .card-suit {
-    font-size: 16px;
+    font-size: 12px;
+  }
+  .hand-cards {
+    max-height: 130px;
+    gap: 1px;
   }
 }
 
 @media (min-width: 768px) {
   .card {
-    width: 60px;
-    height: 88px;
+    width: 48px;
+    height: 68px;
   }
   .card .card-rank {
-    font-size: 18px;
+    font-size: 15px;
   }
   .card .card-suit {
-    font-size: 24px;
+    font-size: 18px;
   }
   .hand-cards {
-    max-width: 600px;
+    max-width: 700px;
     margin: 0 auto;
   }
 }

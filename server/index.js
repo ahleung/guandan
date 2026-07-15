@@ -104,7 +104,8 @@ function handleCreateRoom(ws, clientId, msg) {
   room.broadcast({
     type: 'room_created',
     roomId,
-    players: room.getPlayerInfo()
+    players: room.getPlayerInfo(),
+    needMore: 4 - room.getPlayerCount()
   });
 }
 
@@ -121,18 +122,25 @@ function handleJoin(ws, clientId, msg) {
   }
 
   const room = rooms.get(roomId);
-  if (room.getPlayerCount() >= 4) {
-    ws.send(JSON.stringify({ type: 'error', message: '房间已满' }));
-    return;
-  }
 
-  room.addPlayer(clientId, msg.playerName || `玩家${clientId.slice(0,4)}`, ws);
+  // 如果房间已满但有空闲机器人位置，用真人替换机器人
+  if (room.getPlayerCount() >= 4) {
+    if (room.getHumanCount() >= 4) {
+      ws.send(JSON.stringify({ type: 'error', message: '房间已满' }));
+      return;
+    }
+    // 替换机器人
+    room.replaceBotWithPlayer(clientId, msg.playerName || `玩家${clientId.slice(0,4)}`, ws);
+  } else {
+    room.addPlayer(clientId, msg.playerName || `玩家${clientId.slice(0,4)}`, ws);
+  }
   clientRoom.set(clientId, roomId);
 
   room.broadcast({
     type: 'player_joined',
     roomId,
-    players: room.getPlayerInfo()
+    players: room.getPlayerInfo(),
+    needMore: 4 - room.getHumanCount()
   });
 }
 
@@ -150,8 +158,8 @@ function handleReady(ws, clientId) {
     players: room.getPlayerInfo()
   });
 
-  // Auto-start when 4 players ready
-  if (room.getReadyCount() === 4) {
+  // 只要有1个真人玩家准备就自动开始（机器人自动补位）
+  if (room.getHumanCount() >= 1 && room.getReadyCount() >= room.getHumanCount()) {
     room.startGame();
   }
 }
